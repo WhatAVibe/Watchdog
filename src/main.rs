@@ -1,0 +1,167 @@
+#![windows_subsystem = "windows"]
+
+mod actions;
+mod app;
+mod attribution;
+mod auditing;
+mod baits;
+mod classify;
+mod clipbait;
+mod collector;
+mod config;
+mod decode;
+mod forensic;
+mod guard;
+mod hash;
+mod logging;
+mod miners;
+mod models;
+mod response;
+mod risk;
+mod signature;
+mod store;
+mod tray;
+
+use app::WatchdogApp;
+use collector::{Collector, CollectorStatus};
+use std::sync::{
+    Arc, Mutex, RwLock,
+    atomic::{AtomicBool, Ordering},
+    mpsc,
+};
+use store::Store;
+use tray::TrayAction;
+
+fn main() {
+    if let Err(err) = run() {
+        logging::log(format!("startup error: {err:?}"));
+        let path = config::paths()
+            .map(|p| p.logs.join("startup-error.txt"))
+            .unwrap_or_default();
+        let _ = std::fs::write(path, format!("{err:?}"));
+    }
+}
+
+fn run() -> anyhow::Result<()> {
+    let paths = config::paths()?;
+    logging::init(&paths.logs);
+    logging::log(format!("data root: {}", paths.root.display()));
+    let cfg = config::load()?;
+    logging::log(format!(
+        "config loaded: autostart={} show_window_on_start={} sample_interval_ms={}",
+        cfg.autostart, cfg.show_window_on_start, cfg.sample_interval_ms
+    ));
+    match config::set_autostart(cfg.autostart) {
+        Ok(()) => logging::log(format!("autostart={}", cfg.autostart)),
+        Err(err) => {
+            logging::log(format!("autostart error: {err}"));
+            let _ = std::fs::write(paths.logs.join("autostart-error.txt"), err.to_string());
+        }
+    }
+    let store = Arc::new(Mutex::new(Store::open(&paths.db)?));
+    let config = Arc::new(RwLock::new(cfg.clone()));
+    let status = Arc::new(RwLock::new(CollectorStatus::default()));
+    let shutdown = Arc::new(AtomicBool::new(false));
+    let paused = Arc::new(AtomicBool::new(false));
+    let tray_shutdown = Arc::new(AtomicBool::new(false));
+    let (tray_tx, tray_rx) = mpsc::channel();
+
+    let _collector = Collector::spawn(
+        store.clone(),
+        config.clone(),
+        paths.clone(),
+        shutdown.clone(),
+        paused.clone(),
+        status.clone(),
+    );
+    logging::log("collector thread started");
+    let _tray = tray::spawn(tray_tx, tray_shutdown.clone())?;
+    logging::log("tray thread started");
+
+    let mut start_window = cfg.show_window_on_start;
+    while !start_window {
+        match tray_rx.recv() {
+            Ok(TrayAction::Open) => {
+                logging::log("open requested from tray");
+                start_window = true;
+            }
+            Ok(TrayAction::OpenLogs) => {
+                logging::log("opening logs folder from tray");
+                tray::open_path(&paths.logs);
+            }
+            Ok(TrayAction::Hide) => {}
+            Ok(TrayAction::TogglePause) => {
+                let current = paused.load(Ordering::Relaxed);
+                paused.store(!current, Ordering::Relaxed);
+                logging::log(if current {
+                    "capture resumed from tray"
+                } else {
+                    "capture paused from tray"
+                });
+            }
+            Ok(TrayAction::Exit) => {
+                logging::log("exit requested from tray");
+                shutdown.store(true, Ordering::Relaxed);
+                tray_shutdown.store(true, Ordering::Relaxed);
+                return Ok(());
+            }
+            Err(_) => return Ok(()),
+        }
+    }
+
+    let viewport = egui::ViewportBuilder::default()
+        .with_title("Watchdog")
+        .with_app_id("watchdog")
+        .with_inner_size((1320.0, 820.0))
+        .with_visible(true)
+        .with_icon(app_icon().unwrap_or_default());
+    let options = eframe::NativeOptions {
+        viewport,
+        ..Default::default()
+    };
+    let app_store = store.clone();
+    let app_config = config.clone();
+    let app_status = status.clone();
+    let app_paths = paths.clone();
+    let app_shutdown = shutdown.clone();
+    let app_tray_shutdown = tray_shutdown.clone();
+    let app_paused = paused.clone();
+
+    logging::log("starting gui");
+    eframe::run_native(
+        "Watchdog",
+        options,
+        Box::new(move |cc| {
+            egui_extras::install_image_loaders(&cc.egui_ctx);
+            cc.egui_ctx.set_visuals(egui::Visuals::dark());
+            Ok::<Box<dyn eframe::App>, Box<dyn std::error::Error + Send + Sync>>(Box::new(
+                WatchdogApp::new(
+                    app_store,
+                    app_config,
+                    app_status,
+                    app_paused,
+                    app_shutdown,
+                    app_tray_shutdown,
+                    app_paths,
+                    tray_rx,
+                ),
+            ))
+        }),
+    )
+    .map_err(|err| anyhow::anyhow!("{err}"))?;
+
+    shutdown.store(true, Ordering::Relaxed);
+    tray_shutdown.store(true, Ordering::Relaxed);
+    logging::log("gui exited");
+    Ok(())
+}
+
+fn app_icon() -> Option<egui::IconData> {
+    let image = image::load_from_memory(include_bytes!("../assets/logo.png")).ok()?;
+    let rgba = image.to_rgba8();
+    Some(egui::IconData {
+        rgba: rgba.as_raw().clone(),
+        width: rgba.width(),
+        height: rgba.height(),
+    })
+}
