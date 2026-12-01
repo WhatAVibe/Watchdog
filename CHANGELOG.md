@@ -23,7 +23,7 @@
   - Idle measurement on a 28-logical-core machine with the window hidden: 0.08% average CPU, 35.8 MB working set over 30 s. Visible UI: 0.15% average CPU, 177 MB working set.
   - UI smoke tests: overview graph hover/click; process detail on the right; event detail with ancestry; alerts risk filter; bait hit (`Notepad.exe` opened a planted password bait, recorded `10/100 alert`, guard armed 6/6); settings tooltips; diagnostics; agent export (728,625-byte JSON + 26,087-byte Markdown); X button hides to tray and the process stays alive.
   - Screenshots in `docs/screenshots/` (overview, process detail, event detail, alerts, baits, settings tooltip); username strips in the bait path column and the process user line are pixelated.
-  - Release zip staged: `dist\watchdog-0.4.0-win-x64.zip`, 8,125,911 bytes, SHA-256 `699656271EC83F7DD9AA1EC277633344D04164F8D6AEFB62A33EA7BF0517F96C`.
+  - Release zip staged from the same exe and docs; see `dist\watchdog-0.4.0-win-x64.zip.sha256`.
 - Open items:
   - The binary remains unsigned; SmartScreen will warn.
   - No single-instance guard yet. Do not run two copies at once.
