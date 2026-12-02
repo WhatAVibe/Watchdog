@@ -50,7 +50,7 @@ The version source is `Cargo.toml`. For this release:
 
 | Component | Version |
 | --- | --- |
-| Watchdog | 0.4.1 |
+| Watchdog | 0.4.2 |
 
 Bump the version before cutting a release. Never reuse a version number for a changed
 binary.
@@ -91,15 +91,15 @@ A staged copy for other people lives in `dist\`:
 
 | File | Purpose |
 | --- | --- |
-| `watchdog-0.4.1-win-x64.exe` | single-file build |
-| `watchdog-0.4.1-win-x64.exe.sha256` | exe hash |
-| `watchdog-0.4.1-win-x64.zip` | exe + README/CHANGELOG/BUILD/HOW-IT-WORKS/LICENSE/THIRD-PARTY-NOTICES + exe hash |
-| `watchdog-0.4.1-win-x64.zip.sha256` | zip hash |
+| `watchdog-0.4.2-win-x64.exe` | single-file build |
+| `watchdog-0.4.2-win-x64.exe.sha256` | exe hash |
+| `watchdog-0.4.2-win-x64.zip` | exe + README/CHANGELOG/BUILD/HOW-IT-WORKS/LICENSE/THIRD-PARTY-NOTICES + exe hash |
+| `watchdog-0.4.2-win-x64.zip.sha256` | zip hash |
 
 To restage after a rebuild:
 
 ```powershell
-$version = "0.4.1"
+$version = "0.4.2"
 $name = "watchdog-$version-win-x64"
 Copy-Item target\release\watchdog.exe "dist\$name.exe" -Force
 (Get-FileHash "dist\$name.exe" -Algorithm SHA256).Hash + "  $name.exe" |

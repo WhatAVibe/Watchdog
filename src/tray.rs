@@ -210,10 +210,7 @@ unsafe extern "system" fn wnd_proc(
                 // A balloon click does not wake the hidden eframe window on its
                 // own. Show it first, then queue the tab-selection action so the
                 // UI loop handles the related event.
-                if let Ok(main) = FindWindowW(None, windows::core::w!("Watchdog")) {
-                    let _ = ShowWindow(main, SW_RESTORE);
-                    let _ = SetForegroundWindow(main);
-                }
+                show_main_window();
                 let target =
                     NotificationTarget::from_code(LAST_NOTIFY_TARGET.load(Ordering::Relaxed));
                 let action = match target {
@@ -227,6 +224,12 @@ unsafe extern "system" fn wnd_proc(
         }
         if message == WM_COMMAND {
             let command = (wparam.0 & 0xffff) as usize;
+            if command == 1 {
+                // "Open Watchdog": the eframe viewport may already believe it is
+                // visible while the native window is hidden, so show it directly
+                // before the UI loop handles the Open action.
+                show_main_window();
+            }
             let action = match command {
                 1 => Some(TrayAction::Open),
                 2 => Some(TrayAction::OpenLogs),
@@ -249,6 +252,15 @@ unsafe fn send_action(hwnd: HWND, action: TrayAction) {
         let sender = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *const Sender<TrayAction>;
         if !sender.is_null() {
             let _ = (*sender).send(action);
+        }
+    }
+}
+
+unsafe fn show_main_window() {
+    unsafe {
+        if let Ok(main) = FindWindowW(None, windows::core::w!("Watchdog")) {
+            let _ = ShowWindow(main, SW_RESTORE);
+            let _ = SetForegroundWindow(main);
         }
     }
 }

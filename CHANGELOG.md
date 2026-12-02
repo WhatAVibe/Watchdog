@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-12-02 - Tray Open fix
+
+- Summary: The tray menu's **Open Watchdog** item now shows and focuses the native window directly before sending the Open action. The eframe viewport could believe it was already visible while the Win32 window had been hidden (for example after the window was hidden from outside the app), so the Visible(true) command alone was a no-op.
+- Files touched:
+  - `src/tray.rs` - extract `show_main_window()`; call it for the tray Open command and balloon clicks
+  - `Cargo.toml`, `BUILD.md`, `README.md`, `CHANGELOG.md` - version 0.4.2
+- Verification:
+  - Hidden app; simulated the tray **Open Watchdog** command and confirmed the native window became visible
+  - Balloon-click path still opens the related tab
+  - `cargo check` clean; `cargo test` 28/28 pass
+  - `cargo build --release` -> `target\release\watchdog.exe`, 15,855,616 bytes, v0.4.2, SHA-256 `D9087921BA289BCBDD02BE750729FA86567FCA7B5DDDA53C321D5C7B98543727`
+- Open items:
+  - None specific to this fix.
+
 ## 2026-12-02 - Notification click and bait log fix
 
 - Summary: Clicking a Watchdog tray notification now opens the window on the related tab and selects the latest event. Bait notifications open **Baits**; other alerts open **Alerts**. Also fixed a startup bug where a hidden start never created the GUI/notification loop, and made the Baits activity log show all retained bait/response events instead of only the selected graph range.

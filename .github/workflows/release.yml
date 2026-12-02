@@ -1,8 +1,12 @@
 name: Release
 
 on:
-  push:
-    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to build and publish (for example v0.4.2)"
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -12,6 +16,9 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+
       - uses: dtolnay/rust-toolchain@stable
 
       - name: Test
@@ -23,7 +30,8 @@ jobs:
       - name: Stage release artifacts
         shell: pwsh
         run: |
-          $version = "${{ github.ref_name }}".TrimStart('v')
+          $tag = "${{ inputs.tag }}"
+          $version = $tag.TrimStart('v')
           $name = "watchdog-$version-win-x64"
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           Copy-Item target\release\watchdog.exe "dist\$name.exe" -Force
@@ -31,17 +39,22 @@ jobs:
             Out-File "dist\$name.exe.sha256" -Encoding ascii
           Copy-Item README.md, CHANGELOG.md, BUILD.md, HOW-IT-WORKS.md, LICENSE, THIRD-PARTY-NOTICES.md, SECURITY.md dist\
           Copy-Item docs dist\docs -Recurse
-          Copy-Item "dist\$name.exe" "dist\$name.exe.sha256" dist\
           Compress-Archive -Path "dist\*" -DestinationPath "dist\$name.zip" -Force
           (Get-FileHash "dist\$name.zip" -Algorithm SHA256).Hash + "  $name.zip" |
             Out-File "dist\$name.zip.sha256" -Encoding ascii
 
       - name: Publish GitHub release
-        uses: softprops/action-gh-release@v2
-        with:
-          generate_release_notes: true
-          files: |
-            dist/*.exe
-            dist/*.exe.sha256
-            dist/*.zip
-            dist/*.zip.sha256
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "${{ inputs.tag }}"
+          $version = $tag.TrimStart('v')
+          $name = "watchdog-$version-win-x64"
+          gh release view $tag 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag --title "Watchdog $tag" --generate-notes
+          }
+          gh release upload $tag `
+            "dist\$name.exe" "dist\$name.exe.sha256" `
+            "dist\$name.zip" "dist\$name.zip.sha256" --clobber
