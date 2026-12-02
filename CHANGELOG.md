@@ -1,5 +1,24 @@
 # Changelog
 
+## 2026-12-02 - Notification click and bait log fix
+
+- Summary: Clicking a Watchdog tray notification now opens the window on the related tab and selects the latest event. Bait notifications open **Baits**; other alerts open **Alerts**. Also fixed a startup bug where a hidden start never created the GUI/notification loop, and made the Baits activity log show all retained bait/response events instead of only the selected graph range.
+- Files touched:
+  - `src/tray.rs` - track the last notification target, handle `NIN_BALLOONUSERCLICK`, add `OpenAlerts`/`OpenBaits` tray actions
+  - `src/app.rs` - handle the new tray actions, poll status/notifications while hidden, load all retained bait events for the Baits tab, add "Refresh log" and a stored-hit count
+  - `src/main.rs` - always start the GUI hidden instead of blocking on the first tray open; dedicated status/notification poller
+  - `Cargo.toml`, `BUILD.md`, `README.md`, `CHANGELOG.md` - version 0.4.1
+- Verification:
+  - `cargo check` clean
+  - `cargo test` 28/28 pass
+  - `cargo build --release` -> `target\release\watchdog.exe`, 15,855,104 bytes, v0.4.1, SHA-256 `C6E5002213D7175860441577A6085422F7F74D14F760BEF67926B9CF3DD2629E`
+  - Hidden-start bait test: generated a bait hit with the window hidden; clicking the notification opened Watchdog on the **Baits** tab and selected the latest bait event.
+  - Hidden-start alert test: generated a short-lived console process; clicking the notification opened the **Alerts** tab.
+  - Baits tab shows all retained bait/response events (251 bait hits / 262 bait+response rows in the test database) instead of only the selected graph range, with a **Refresh log** button and a stored count beside the session counter.
+- Open items:
+  - A balloon click is a Windows notification interaction; if the shell suppresses balloon display entirely, there is nothing to click.
+  - Notifications still depend on the app process running.
+
 ## 2026-12-01 - Release preparation
 
 - Summary: Prepared Watchdog 0.4.0 for a private GitHub release. The X button now hides to the tray instead of stopping monitoring. Added interactive graph hover/click inspection, a right-side process detail pane, alert risk sorting/filtering, bait hit logging, more bait types, retention modes, database compaction, agent report/bundle exports, scheduled gzipped exports, tray notifications, signature publisher extraction, trusted-hash UI, settings tooltips/grouping, diagnostics, and a large pass of CPU/IO reductions. Added GPL-3.0-or-later, third-party notices, security/contributing docs, screenshots, CI and a tag release workflow.

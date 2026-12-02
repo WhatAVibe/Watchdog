@@ -178,7 +178,6 @@ pub struct WatchdogApp {
     alert_sort: AlertSort,
     min_alert_risk: u8,
     hide_zero_risk: bool,
-    last_notified_alert: String,
 }
 
 impl WatchdogApp {
@@ -217,6 +216,10 @@ impl WatchdogApp {
             .read()
             .map(|cfg| cfg.trusted_hashes.join("\n"))
             .unwrap_or_default();
+        let initial_visible = config
+            .read()
+            .map(|cfg| cfg.show_window_on_start)
+            .unwrap_or(true);
         let mut app = Self {
             store,
             config,
@@ -226,7 +229,7 @@ impl WatchdogApp {
             tray_shutdown,
             paths,
             tray_rx,
-            window_visible: true,
+            window_visible: initial_visible,
             tab: Tab::Overview,
             range: TimeRange::H1,
             events: Vec::new(),
@@ -273,7 +276,6 @@ impl WatchdogApp {
             alert_sort: AlertSort::Risk,
             min_alert_risk: 0,
             hide_zero_risk: true,
-            last_notified_alert: String::new(),
         };
         app.refresh();
         app
@@ -356,15 +358,10 @@ impl WatchdogApp {
                 }
                 Tab::Baits => {
                     self.bait_list = store.load_baits().unwrap_or_default();
+                    // The bait counter is session-wide; the log should show all
+                    // retained bait events, not just the selected graph range.
                     self.bait_events = store
-                        .events(
-                            from,
-                            to,
-                            &[EventKind::Bait, EventKind::Response],
-                            0,
-                            "",
-                            500,
-                        )
+                        .events(0, to, &[EventKind::Bait, EventKind::Response], 0, "", 2_000)
                         .unwrap_or_default();
                 }
                 Tab::Alerts => {
@@ -407,6 +404,37 @@ impl WatchdogApp {
                 self.window_visible = true;
                 ctx.send_viewport_cmd(ViewportCommand::Visible(true));
                 ctx.send_viewport_cmd(ViewportCommand::Focus);
+            }
+            TrayAction::OpenAlerts => {
+                crate::logging::log("alerts requested from tray notification");
+                self.window_visible = true;
+                ctx.send_viewport_cmd(ViewportCommand::Visible(true));
+                ctx.send_viewport_cmd(ViewportCommand::Focus);
+                self.tab = Tab::Alerts;
+                self.correlation_ts = None;
+                self.refresh();
+                self.selected_event = self
+                    .events
+                    .iter()
+                    .max_by_key(|event| event.ts)
+                    .map(|event| event.id.clone());
+                self.status_message = "Opened from a notification: latest alert selected".into();
+            }
+            TrayAction::OpenBaits => {
+                crate::logging::log("baits requested from tray notification");
+                self.window_visible = true;
+                ctx.send_viewport_cmd(ViewportCommand::Visible(true));
+                ctx.send_viewport_cmd(ViewportCommand::Focus);
+                self.tab = Tab::Baits;
+                self.correlation_ts = None;
+                self.refresh();
+                self.selected_event = self
+                    .bait_events
+                    .iter()
+                    .max_by_key(|event| event.ts)
+                    .map(|event| event.id.clone());
+                self.status_message =
+                    "Opened from a notification: latest bait event selected".into();
             }
             TrayAction::OpenLogs => {
                 crate::logging::log("opening logs folder from tray");
@@ -889,7 +917,10 @@ impl eframe::App for WatchdogApp {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         let mut opened = false;
         while let Ok(action) = self.tray_rx.try_recv() {
-            if matches!(action, TrayAction::Open) {
+            if matches!(
+                action,
+                TrayAction::Open | TrayAction::OpenAlerts | TrayAction::OpenBaits
+            ) {
                 opened = true;
             }
             self.handle_tray_action(action, ctx);
@@ -910,19 +941,9 @@ impl eframe::App for WatchdogApp {
             return;
         }
         let minimized = ctx.input(|i| i.viewport().minimized.unwrap_or(false));
-        if (!self.window_visible || minimized) && !opened {
-            ctx.request_repaint_after(Duration::from_secs(2));
-            return;
-        }
+        let hidden = (!self.window_visible || minimized) && !opened;
         if self.last_refresh.elapsed() >= Duration::from_secs(5) {
             let status = self.status.read().map(|s| s.clone()).unwrap_or_default();
-            if !status.last_alert.is_empty()
-                && status.last_alert != self.last_notified_alert
-                && self.config.read().map(|c| c.notifications).unwrap_or(true)
-            {
-                self.last_notified_alert = status.last_alert.clone();
-                tray::notify("Watchdog alert", &status.last_alert, status.bait_hits > 0);
-            }
             if !status.last_alert.is_empty()
                 && status.last_alert != self.last_alert_seen
                 && status_snapshot_agent(&self.config)
@@ -931,7 +952,15 @@ impl eframe::App for WatchdogApp {
                 self.investigate();
             }
             self.status_snapshot = status;
-            self.refresh();
+            if hidden {
+                self.last_refresh = Instant::now();
+            } else {
+                self.refresh();
+            }
+        }
+        if hidden {
+            ctx.request_repaint_after(Duration::from_secs(2));
+            return;
         }
         ctx.request_repaint_after(Duration::from_secs(2));
     }
@@ -2732,6 +2761,15 @@ impl WatchdogApp {
             metric_card(ui, "BAIT HITS", status.bait_hits.to_string());
             metric_card(
                 ui,
+                "STORED",
+                self.bait_events
+                    .iter()
+                    .filter(|event| event.kind == EventKind::Bait)
+                    .count()
+                    .to_string(),
+            );
+            metric_card(
+                ui,
                 "RESPONSES",
                 if status.guard_running { "on" } else { "off" }.to_string(),
             );
@@ -2892,9 +2930,18 @@ impl WatchdogApp {
                 }
             });
         ui.separator();
-        ui.heading("Bait activity");
+        ui.horizontal_wrapped(|ui| {
+            ui.heading("Bait activity");
+            if ui.button("Refresh log").clicked() {
+                self.refresh();
+            }
+            ui.small(format!(
+                "{} stored bait/response event(s). The hit counter above is this session; this log is all retained events.",
+                self.bait_events.len()
+            ));
+        });
         if self.bait_events.is_empty() {
-            ui.label("No bait or response events in this time range.");
+            ui.label("No bait or response events are stored yet.");
         } else {
             egui::Grid::new("bait-event-grid")
                 .num_columns(6)

@@ -20,14 +20,15 @@ Watchdog is a single tray process. It is deliberately **not** a service and has 
 
 ```
 watchdog.exe
-├── UI thread            eframe/egui window, repaints at ~1 Hz, refreshes data every 3 s
-├── tray thread          hidden Win32 window + Shell_NotifyIcon message loop
+├── UI thread            eframe/egui window; hidden when started in the tray; refreshes data every 5 s
+├── tray thread          hidden Win32 window, Shell_NotifyIcon menu and balloon-click handling
+├── notifier thread      polls status and raises tray balloons even while the UI is hidden
 ├── collector thread     the poller: samples, events, rules, database writes
 └── guard threads        one per planted bait; only while the bait guard is armed
 ```
 
 - The collector and tray are started from `main` before the UI.
-- With `show_window_on_start = false` (the default), `main` waits for a tray **Open** before creating the UI. The collector and tray still run.
+- With `show_window_on_start = false` (the default), the UI is created hidden. The collector, tray, guard and notification poller still run, so a notification can open the window later.
 - The guard is started and stopped by the collector. It is not a separate process.
 - A single `Arc<Mutex<Store>>` serialises SQLite access between the collector, the guard and the UI.
 
@@ -38,7 +39,7 @@ watchdog.exe
 3. Register/unregister autostart in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` with `reg.exe`.
 4. Open `watchdog.db` (WAL mode).
 5. Start the collector and the tray.
-6. If `show_window_on_start`, create the UI immediately; otherwise wait for the tray.
+6. Create the UI, visible only when `show_window_on_start` is true. Hidden mode still polls status for tray notifications.
 
 ### Shutdown
 
@@ -290,7 +291,7 @@ Tabs:
 - **Alerts** - alert/bait/response feed sortable by risk/time/severity, hide-zero-risk, event detail, rule editor and history test.
 - **Settings** - grouped Capture, Storage/retention, Agent/export, Notifications/privacy, Trusted paths/hashes/sensitive paths, Windows auditing, Diagnostics, About. Every option has a hover explanation.
 
-Refresh is every 5 s while the window is visible. When hidden or minimized, UI/database work stops; the collector and guard keep running. Tray actions: Open, Open logs folder, Hide window, Pause/resume capture, Exit. A critical alert or bait hit raises a tray balloon when notifications are on.
+Refresh is every 5 s while the window is visible. When hidden or minimized, UI/database work stops; the collector, guard and notifier keep running. Tray actions: Open, Open logs folder, Hide window, Pause/resume capture, Exit. Clicking a balloon opens the related tab: bait hits open **Baits**; other alerts open **Alerts**.
 
 ---
 
@@ -317,7 +318,7 @@ Refresh is every 5 s while the window is visible. When hidden or minimized, UI/d
 | `notifications` | true | tray balloon on alerts and bait hits |
 | `auto_export_dir` / `auto_export_minutes` | empty / 0 | gzipped agent bundle destination and interval |
 | `agent_mode` | false | auto-run the investigation when an alert fires |
-| `show_window_on_start` | false | open the UI instead of waiting in the tray |
+| `show_window_on_start` | false | show the UI instead of starting in the tray |
 | `autostart` | true | HKCU Run value |
 | `baits_enabled` | false | arm the bait guard |
 | `response_preset` | `balanced` | alertonly / balanced / strict |

@@ -67,7 +67,7 @@ If Watchdog feels heavy, raise the sample interval to 10-15 seconds, turn off DN
 2. Verify the SHA-256 in the same release against the zip you downloaded:
 
    ```powershell
-   Get-FileHash .\watchdog-0.4.0-win-x64.zip -Algorithm SHA256
+   Get-FileHash .\watchdog-0.4.1-win-x64.zip -Algorithm SHA256
    ```
 
 3. Extract the zip and run `watchdog.exe`.
@@ -76,6 +76,8 @@ If Watchdog feels heavy, raise the sample interval to 10-15 seconds, turn off DN
 The window is hidden on first launch by default. Right-click or left-click the tray icon to open Watchdog, open logs, hide the window, pause/resume capture, or exit.
 
 **The X button hides the window to the tray. It does not stop monitoring.** Use **Exit Watchdog** in the tray menu or the **Exit** button to stop.
+
+Clicking a Watchdog tray notification opens the window on the related tab and selects the newest matching event: bait hits open **Baits**, other alerts open **Alerts**.
 
 Autostart is enabled by default through `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\Watchdog`. Turn it off in Settings or remove that value if you do not want a startup entry.
 

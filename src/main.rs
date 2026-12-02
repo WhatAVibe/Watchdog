@@ -29,8 +29,8 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
     mpsc,
 };
+use std::time::Duration;
 use store::Store;
-use tray::TrayAction;
 
 fn main() {
     if let Err(err) = run() {
@@ -77,43 +77,14 @@ fn run() -> anyhow::Result<()> {
     logging::log("collector thread started");
     let _tray = tray::spawn(tray_tx, tray_shutdown.clone())?;
     logging::log("tray thread started");
-
-    let mut start_window = cfg.show_window_on_start;
-    while !start_window {
-        match tray_rx.recv() {
-            Ok(TrayAction::Open) => {
-                logging::log("open requested from tray");
-                start_window = true;
-            }
-            Ok(TrayAction::OpenLogs) => {
-                logging::log("opening logs folder from tray");
-                tray::open_path(&paths.logs);
-            }
-            Ok(TrayAction::Hide) => {}
-            Ok(TrayAction::TogglePause) => {
-                let current = paused.load(Ordering::Relaxed);
-                paused.store(!current, Ordering::Relaxed);
-                logging::log(if current {
-                    "capture resumed from tray"
-                } else {
-                    "capture paused from tray"
-                });
-            }
-            Ok(TrayAction::Exit) => {
-                logging::log("exit requested from tray");
-                shutdown.store(true, Ordering::Relaxed);
-                tray_shutdown.store(true, Ordering::Relaxed);
-                return Ok(());
-            }
-            Err(_) => return Ok(()),
-        }
-    }
+    let _notifier = spawn_notifier(status.clone(), config.clone(), shutdown.clone());
+    logging::log("notification thread started");
 
     let viewport = egui::ViewportBuilder::default()
         .with_title("Watchdog")
         .with_app_id("watchdog")
         .with_inner_size((1320.0, 820.0))
-        .with_visible(true)
+        .with_visible(cfg.show_window_on_start)
         .with_icon(app_icon().unwrap_or_default());
     let options = eframe::NativeOptions {
         viewport,
@@ -154,6 +125,45 @@ fn run() -> anyhow::Result<()> {
     tray_shutdown.store(true, Ordering::Relaxed);
     logging::log("gui exited");
     Ok(())
+}
+
+fn spawn_notifier(
+    status: Arc<RwLock<CollectorStatus>>,
+    config: Arc<RwLock<config::Config>>,
+    shutdown: Arc<AtomicBool>,
+) -> std::thread::JoinHandle<()> {
+    std::thread::spawn(move || {
+        let mut last_alert = String::new();
+        let mut last_bait_hits = status.read().map(|s| s.bait_hits).unwrap_or(0);
+        while !shutdown.load(Ordering::Relaxed) {
+            std::thread::sleep(Duration::from_secs(2));
+            let snapshot = status.read().map(|s| s.clone()).unwrap_or_default();
+            let notifications = config.read().map(|c| c.notifications).unwrap_or(true);
+            if !notifications {
+                last_alert = snapshot.last_alert.clone();
+                last_bait_hits = snapshot.bait_hits;
+                continue;
+            }
+            if snapshot.bait_hits > last_bait_hits && !snapshot.last_bait_hit.is_empty() {
+                last_bait_hits = snapshot.bait_hits;
+                last_alert = snapshot.last_alert.clone();
+                tray::notify(
+                    "Watchdog bait hit",
+                    &snapshot.last_bait_hit,
+                    true,
+                    tray::NotificationTarget::Baits,
+                );
+            } else if !snapshot.last_alert.is_empty() && snapshot.last_alert != last_alert {
+                last_alert = snapshot.last_alert.clone();
+                tray::notify(
+                    "Watchdog alert",
+                    &snapshot.last_alert,
+                    false,
+                    tray::NotificationTarget::Alerts,
+                );
+            }
+        }
+    })
 }
 
 fn app_icon() -> Option<egui::IconData> {

@@ -6,7 +6,7 @@ use std::{
     path::Path,
     sync::{
         Arc,
-        atomic::{AtomicBool, AtomicIsize, Ordering},
+        atomic::{AtomicBool, AtomicIsize, AtomicUsize, Ordering},
         mpsc::Sender,
     },
     thread::{self, JoinHandle},
@@ -22,11 +22,11 @@ use windows::Win32::{
         },
         WindowsAndMessaging::{
             AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu,
-            DispatchMessageW, GWLP_USERDATA, GetCursorPos, GetWindowLongPtrW, IDI_APPLICATION,
-            LoadIconW, MF_STRING, PM_REMOVE, PeekMessageW, RegisterClassW, SW_SHOWNORMAL,
-            SetForegroundWindow, SetWindowLongPtrW, TPM_LEFTALIGN, TPM_RIGHTBUTTON,
-            TrackPopupMenuEx, TranslateMessage, WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP, WM_COMMAND,
-            WM_QUIT, WNDCLASSW,
+            DispatchMessageW, FindWindowW, GWLP_USERDATA, GetCursorPos, GetWindowLongPtrW,
+            IDI_APPLICATION, LoadIconW, MF_STRING, PM_REMOVE, PeekMessageW, RegisterClassW,
+            SW_RESTORE, SW_SHOWNORMAL, SetForegroundWindow, SetWindowLongPtrW, ShowWindow,
+            TPM_LEFTALIGN, TPM_RIGHTBUTTON, TrackPopupMenuEx, TranslateMessage, WINDOW_EX_STYLE,
+            WINDOW_STYLE, WM_APP, WM_COMMAND, WM_QUIT, WNDCLASSW,
         },
     },
 };
@@ -35,22 +35,52 @@ use windows::core::PCWSTR;
 #[derive(Clone, Copy, Debug)]
 pub enum TrayAction {
     Open,
+    OpenAlerts,
+    OpenBaits,
     OpenLogs,
     Hide,
     TogglePause,
     Exit,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NotificationTarget {
+    Overview,
+    Alerts,
+    Baits,
+}
+
+impl NotificationTarget {
+    fn code(self) -> usize {
+        match self {
+            Self::Overview => 0,
+            Self::Alerts => 1,
+            Self::Baits => 2,
+        }
+    }
+
+    fn from_code(code: usize) -> Self {
+        match code {
+            1 => Self::Alerts,
+            2 => Self::Baits,
+            _ => Self::Overview,
+        }
+    }
+}
+
 static TRAY_HWND: AtomicIsize = AtomicIsize::new(0);
+static LAST_NOTIFY_TARGET: AtomicUsize = AtomicUsize::new(0);
+const NIN_BALLOONUSERCLICK: u32 = 0x0405;
 
 /// Show a Windows notification balloon from the tray icon. This is the
 /// dependency-free equivalent of a toast and works even when the window is
-/// hidden.
-pub fn notify(title: &str, text: &str, warning: bool) {
+/// hidden. The target is used when the user clicks the balloon.
+pub fn notify(title: &str, text: &str, warning: bool, target: NotificationTarget) {
     let hwnd = TRAY_HWND.load(Ordering::Relaxed);
     if hwnd == 0 {
         return;
     }
+    LAST_NOTIFY_TARGET.store(target.code(), Ordering::Relaxed);
     let mut data = NOTIFYICONDATAW {
         cbSize: size_of::<NOTIFYICONDATAW>() as u32,
         hWnd: HWND(hwnd as *mut core::ffi::c_void),
@@ -176,28 +206,50 @@ unsafe extern "system" fn wnd_proc(
             let event = (lparam.0 as usize & 0xffff) as u32;
             if event == 514 || event == 517 {
                 show_menu(hwnd);
+            } else if event == NIN_BALLOONUSERCLICK {
+                // A balloon click does not wake the hidden eframe window on its
+                // own. Show it first, then queue the tab-selection action so the
+                // UI loop handles the related event.
+                if let Ok(main) = FindWindowW(None, windows::core::w!("Watchdog")) {
+                    let _ = ShowWindow(main, SW_RESTORE);
+                    let _ = SetForegroundWindow(main);
+                }
+                let target =
+                    NotificationTarget::from_code(LAST_NOTIFY_TARGET.load(Ordering::Relaxed));
+                let action = match target {
+                    NotificationTarget::Alerts => TrayAction::OpenAlerts,
+                    NotificationTarget::Baits => TrayAction::OpenBaits,
+                    NotificationTarget::Overview => TrayAction::Open,
+                };
+                send_action(hwnd, action);
             }
             return LRESULT(0);
         }
         if message == WM_COMMAND {
             let command = (wparam.0 & 0xffff) as usize;
-            let sender = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *const Sender<TrayAction>;
-            if !sender.is_null() {
-                let action = match command {
-                    1 => Some(TrayAction::Open),
-                    2 => Some(TrayAction::OpenLogs),
-                    3 => Some(TrayAction::Hide),
-                    4 => Some(TrayAction::TogglePause),
-                    5 => Some(TrayAction::Exit),
-                    _ => None,
-                };
-                if let Some(action) = action {
-                    let _ = (*sender).send(action);
-                }
+            let action = match command {
+                1 => Some(TrayAction::Open),
+                2 => Some(TrayAction::OpenLogs),
+                3 => Some(TrayAction::Hide),
+                4 => Some(TrayAction::TogglePause),
+                5 => Some(TrayAction::Exit),
+                _ => None,
+            };
+            if let Some(action) = action {
+                send_action(hwnd, action);
             }
             return LRESULT(0);
         }
         DefWindowProcW(hwnd, message, wparam, lparam)
+    }
+}
+
+unsafe fn send_action(hwnd: HWND, action: TrayAction) {
+    unsafe {
+        let sender = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *const Sender<TrayAction>;
+        if !sender.is_null() {
+            let _ = (*sender).send(action);
+        }
     }
 }
 

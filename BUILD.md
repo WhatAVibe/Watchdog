@@ -50,7 +50,7 @@ The version source is `Cargo.toml`. For this release:
 
 | Component | Version |
 | --- | --- |
-| Watchdog | 0.4.0 |
+| Watchdog | 0.4.1 |
 
 Bump the version before cutting a release. Never reuse a version number for a changed
 binary.
@@ -63,8 +63,10 @@ binary.
   load the closest process snapshot and see what was consuming CPU, RAM, disk or network.
 - **Agent workflow.** Settings -> Agent / export writes a Markdown report and JSON bundle.
   A scheduled export can write a gzipped bundle to any local/synced folder.
-- **Bait logging.** The Baits tab lists bait and response events with the opener, bait
-  kind, risk and action taken.
+- **Bait logging.** The Baits tab lists all retained bait and response events with the
+  opener, bait kind, risk and action taken.
+- **Notifications.** Tray balloons for alerts and bait hits, default on. Clicking one opens
+  the related tab and selects the newest event.
 - **More bait kinds.** Password list, wallet seed, 2FA codes, KeePass-shaped file, AWS
   credentials, Discord token, browser login data, SSH key and `.env`.
 - **Alerts filtering.** Sort by risk/time/severity and hide zero-risk rows.
@@ -89,15 +91,15 @@ A staged copy for other people lives in `dist\`:
 
 | File | Purpose |
 | --- | --- |
-| `watchdog-0.4.0-win-x64.exe` | single-file build |
-| `watchdog-0.4.0-win-x64.exe.sha256` | exe hash |
-| `watchdog-0.4.0-win-x64.zip` | exe + README/CHANGELOG/BUILD/HOW-IT-WORKS/LICENSE/THIRD-PARTY-NOTICES + exe hash |
-| `watchdog-0.4.0-win-x64.zip.sha256` | zip hash |
+| `watchdog-0.4.1-win-x64.exe` | single-file build |
+| `watchdog-0.4.1-win-x64.exe.sha256` | exe hash |
+| `watchdog-0.4.1-win-x64.zip` | exe + README/CHANGELOG/BUILD/HOW-IT-WORKS/LICENSE/THIRD-PARTY-NOTICES + exe hash |
+| `watchdog-0.4.1-win-x64.zip.sha256` | zip hash |
 
 To restage after a rebuild:
 
 ```powershell
-$version = "0.4.0"
+$version = "0.4.1"
 $name = "watchdog-$version-win-x64"
 Copy-Item target\release\watchdog.exe "dist\$name.exe" -Force
 (Get-FileHash "dist\$name.exe" -Algorithm SHA256).Hash + "  $name.exe" |
