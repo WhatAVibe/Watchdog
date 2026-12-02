@@ -455,6 +455,28 @@ impl WatchdogApp {
                     "capture paused from tray"
                 });
             }
+            TrayAction::ToggleMuteAlerts => {
+                let muted = self
+                    .config
+                    .read()
+                    .map(|cfg| cfg.alerts_muted)
+                    .unwrap_or(false);
+                if let Ok(mut cfg) = self.config.write() {
+                    cfg.alerts_muted = !muted;
+                    let _ = crate::config::save(&cfg);
+                }
+                crate::logging::log(if muted {
+                    "alerts unmuted from tray"
+                } else {
+                    "alerts muted from tray"
+                });
+                self.status_message = if muted {
+                    "Alerts unmuted".into()
+                } else {
+                    "Alerts muted; new anomaly/rule alerts will be skipped".into()
+                };
+                self.refresh();
+            }
             TrayAction::Exit => {
                 crate::logging::log("exit requested from tray");
                 self.shutdown.store(true, Ordering::Relaxed);
@@ -3018,6 +3040,45 @@ impl WatchdogApp {
                 ui.label(format!("alerts fired: {}", status.alerts));
             }
         }
+        let mut muted = self
+            .config
+            .read()
+            .map(|cfg| cfg.alerts_muted)
+            .unwrap_or(false);
+        let mut mute_changed = false;
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .checkbox(&mut muted, "Mute new alerts (stop anomaly spam)")
+                .changed()
+            {
+                mute_changed = true;
+            }
+            if muted {
+                ui.colored_label(
+                    egui::Color32::from_rgb(240, 190, 90),
+                    "MUTED - new anomaly/rule alerts are not recorded, and historical alert rows are hidden here. Bait hits and responses still appear.",
+                );
+            }
+        });
+        if mute_changed {
+            if let Ok(mut cfg) = self.config.write() {
+                cfg.alerts_muted = muted;
+                let _ = crate::config::save(&cfg);
+            }
+            crate::logging::log(if muted {
+                "alerts muted"
+            } else {
+                "alerts unmuted"
+            });
+            self.status_message = if muted {
+                "Alerts muted. New anomaly/rule alerts will be skipped; bait responses still record."
+                    .into()
+            } else {
+                "Alerts unmuted".into()
+            };
+            self.refresh();
+        }
+        ui.small("Mute stops new anomaly and rule Alert rows at the collector. Existing history stays, and bait hits/responses are never muted.");
         ui.horizontal_wrapped(|ui| {
             ui.label("Sort by");
             if ui
@@ -3047,11 +3108,18 @@ impl WatchdogApp {
             .events
             .iter()
             .filter(|e| {
-                matches!(
-                    e.kind,
-                    EventKind::Alert | EventKind::Anomaly | EventKind::Bait | EventKind::Response
-                ) && e.risk >= self.min_alert_risk
-                    && !(self.hide_zero_risk && e.risk == 0)
+                let kind_ok = if muted {
+                    matches!(e.kind, EventKind::Bait | EventKind::Response)
+                } else {
+                    matches!(
+                        e.kind,
+                        EventKind::Alert
+                            | EventKind::Anomaly
+                            | EventKind::Bait
+                            | EventKind::Response
+                    )
+                };
+                kind_ok && e.risk >= self.min_alert_risk && !(self.hide_zero_risk && e.risk == 0)
             })
             .cloned()
             .collect();
@@ -3406,6 +3474,9 @@ impl WatchdogApp {
             .show(ui, |ui| {
                 changed |= ui.checkbox(&mut cfg.notifications, "Show Windows tray notifications for alerts")
                     .on_hover_text("Default on. A critical bait hit, miner response or rule alert raises a tray balloon even when the window is hidden.")
+                    .changed();
+                changed |= ui.checkbox(&mut cfg.alerts_muted, "Mute new alerts (stop anomaly spam)")
+                    .on_hover_text("Stops new anomaly and rule Alert rows at the collector. Existing history stays, and bait hits/responses are still recorded.")
                     .changed();
                 changed |= ui.checkbox(&mut cfg.agent_mode, "Agent mode (auto-build an investigation)")
                     .on_hover_text("When a new alert fires, Watchdog runs the 'Why is my PC slow?' analysis automatically and fills the Overview report.")

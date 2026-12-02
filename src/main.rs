@@ -138,8 +138,11 @@ fn spawn_notifier(
         while !shutdown.load(Ordering::Relaxed) {
             std::thread::sleep(Duration::from_secs(2));
             let snapshot = status.read().map(|s| s.clone()).unwrap_or_default();
-            let notifications = config.read().map(|c| c.notifications).unwrap_or(true);
-            if !notifications {
+            let should_notify = config
+                .read()
+                .map(|c| c.notifications && !c.alerts_muted)
+                .unwrap_or(true);
+            if !should_notify {
                 last_alert = snapshot.last_alert.clone();
                 last_bait_hits = snapshot.bait_hits;
                 continue;

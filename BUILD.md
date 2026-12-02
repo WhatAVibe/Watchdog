@@ -50,7 +50,7 @@ The version source is `Cargo.toml`. For this release:
 
 | Component | Version |
 | --- | --- |
-| Watchdog | 0.4.2 |
+| Watchdog | 0.4.3 |
 
 Bump the version before cutting a release. Never reuse a version number for a changed
 binary.
@@ -69,10 +69,10 @@ binary.
   the related tab and selects the newest event.
 - **More bait kinds.** Password list, wallet seed, 2FA codes, KeePass-shaped file, AWS
   credentials, Discord token, browser login data, SSH key and `.env`.
-- **Alerts filtering.** Sort by risk/time/severity and hide zero-risk rows.
+- **Alerts filtering.** Sort by risk/time/severity and hide zero-risk rows. **Mute new alerts**
+  stops anomaly/rule spam at the collector; bait hits and responses still record.
 - **Retention controls.** Delete after N days (default 7), never delete, or keep the
   database under a size cap. Compact now runs VACUUM.
-- **Notifications.** Tray balloons for alerts and bait hits, default on.
 - **Publisher extraction.** Signed binaries show the signer's simple display name when
   Windows exposes it.
 - **Trusted hashes UI.** Pin an exact file by SHA-256 from the Processes tab or Settings.
@@ -91,15 +91,15 @@ A staged copy for other people lives in `dist\`:
 
 | File | Purpose |
 | --- | --- |
-| `watchdog-0.4.2-win-x64.exe` | single-file build |
-| `watchdog-0.4.2-win-x64.exe.sha256` | exe hash |
-| `watchdog-0.4.2-win-x64.zip` | exe + README/CHANGELOG/BUILD/HOW-IT-WORKS/LICENSE/THIRD-PARTY-NOTICES + exe hash |
-| `watchdog-0.4.2-win-x64.zip.sha256` | zip hash |
+| `watchdog-0.4.3-win-x64.exe` | single-file build |
+| `watchdog-0.4.3-win-x64.exe.sha256` | exe hash |
+| `watchdog-0.4.3-win-x64.zip` | exe + README/CHANGELOG/BUILD/HOW-IT-WORKS/LICENSE/THIRD-PARTY-NOTICES + exe hash |
+| `watchdog-0.4.3-win-x64.zip.sha256` | zip hash |
 
 To restage after a rebuild:
 
 ```powershell
-$version = "0.4.2"
+$version = "0.4.3"
 $name = "watchdog-$version-win-x64"
 Copy-Item target\release\watchdog.exe "dist\$name.exe" -Force
 (Get-FileHash "dist\$name.exe" -Algorithm SHA256).Hash + "  $name.exe" |

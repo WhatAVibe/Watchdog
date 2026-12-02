@@ -374,9 +374,17 @@ fn run(
             secs,
             now,
         );
-        apply_rules(&cfg, &mut events);
+        if !cfg.alerts_muted {
+            apply_rules(&cfg, &mut events);
+        }
         let miner_alerts = miner_responses(&cfg, &events);
         events.extend(miner_alerts);
+        if cfg.alerts_muted {
+            // Keep process/network history and bait/response rows, but stop the
+            // anomaly/rule alert feed at the source. This is the "mute alerts"
+            // switch exposed in the Alerts tab and the tray menu.
+            events.retain(|event| !matches!(event.kind, EventKind::Alert | EventKind::Anomaly));
+        }
         let anomalies: Vec<Event> = events
             .iter()
             .filter(|e| {

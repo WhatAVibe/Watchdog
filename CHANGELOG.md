@@ -1,5 +1,25 @@
 # Changelog
 
+## 2026-12-02 - Mute alert spam
+
+- Summary: Added a simple **Mute new alerts** switch to the Alerts tab, Settings and the tray menu. When muted, the collector skips new `Alert` and `Anomaly` rows at the source and the notifier stays silent. Bait hits and response events are still recorded. Existing history is left alone.
+- Files touched:
+  - `src/config.rs` - `alerts_muted` setting (default false)
+  - `src/collector.rs` - skip rule alerts and filter new anomaly rows while muted
+  - `src/app.rs` - mute switch in the Alerts tab and Settings, tray action handler
+  - `src/tray.rs` - "Mute / unmute alerts" tray menu item
+  - `src/main.rs` - notifier respects `alerts_muted`
+  - `Cargo.toml`, `BUILD.md`, `README.md`, `CHANGELOG.md` - version 0.4.3
+- Verification:
+  - `cargo check` clean; `cargo test` 28/28 pass
+  - `cargo build --release` -> `target\release\watchdog.exe`, 15,859,712 bytes, v0.4.3, SHA-256 `E982EB6A816D1F2333E2BEAB1AB546DCBD5733207744431F6D3099622BFBBEE0`
+  - Toggle from the Alerts tab, Settings and tray menu writes `alerts_muted` to `config.json`
+  - While muted, new anomaly rows are not inserted; bait/response rows continue
+  - While muted, the Alerts tab hides historical Alert/Anomaly rows and shows only bait/response activity
+  - Observed 0 new anomaly rows over 15 s while muted, compared with 35 anomalies in the preceding 5 min
+- Open items:
+  - Mute is persistent until you turn it off. Use the Alerts tab, Settings, or tray menu to unmute.
+
 ## 2026-12-02 - Tray Open fix
 
 - Summary: The tray menu's **Open Watchdog** item now shows and focuses the native window directly before sending the Open action. The eframe viewport could believe it was already visible while the Win32 window had been hidden (for example after the window was hidden from outside the app), so the Visible(true) command alone was a no-op.

@@ -40,6 +40,7 @@ pub enum TrayAction {
     OpenLogs,
     Hide,
     TogglePause,
+    ToggleMuteAlerts,
     Exit,
 }
 
@@ -235,7 +236,8 @@ unsafe extern "system" fn wnd_proc(
                 2 => Some(TrayAction::OpenLogs),
                 3 => Some(TrayAction::Hide),
                 4 => Some(TrayAction::TogglePause),
-                5 => Some(TrayAction::Exit),
+                5 => Some(TrayAction::ToggleMuteAlerts),
+                6 => Some(TrayAction::Exit),
                 _ => None,
             };
             if let Some(action) = action {
@@ -279,7 +281,13 @@ unsafe fn show_menu(hwnd: HWND) {
             4,
             windows::core::w!("Pause / resume capture"),
         );
-        let _ = AppendMenuW(menu, MF_STRING, 5, windows::core::w!("Exit Watchdog"));
+        let _ = AppendMenuW(
+            menu,
+            MF_STRING,
+            5,
+            windows::core::w!("Mute / unmute alerts"),
+        );
+        let _ = AppendMenuW(menu, MF_STRING, 6, windows::core::w!("Exit Watchdog"));
         let _ = SetForegroundWindow(hwnd);
         let mut point = POINT::default();
         let _ = GetCursorPos(&mut point);

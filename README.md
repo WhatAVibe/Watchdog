@@ -67,7 +67,7 @@ If Watchdog feels heavy, raise the sample interval to 10-15 seconds, turn off DN
 2. Verify the SHA-256 in the same release against the zip you downloaded:
 
    ```powershell
-   Get-FileHash .\watchdog-0.4.2-win-x64.zip -Algorithm SHA256
+   Get-FileHash .\watchdog-0.4.3-win-x64.zip -Algorithm SHA256
    ```
 
 3. Extract the zip and run `watchdog.exe`.
@@ -91,7 +91,7 @@ Autostart is enabled by default through `HKCU\Software\Microsoft\Windows\Current
 | **Events** | The full timeline with search, severity, risk, sorting and ±5-second correlation. Click an event for decoded commands, risk factors, attribution, ATT&CK labels, related activity and guarded actions. |
 | **Persistence** | Current Run keys, services, scheduled tasks, WMI subscriptions, IFEO, Winlogon and Active Setup entries. |
 | **Baits** | The bait list, guard health, recent bait/response events, response preset, miner/clipboard toggles and diagnostics. |
-| **Alerts** | Alerts sorted by risk/time/severity, a minimum-risk filter, hide-zero-risk, and the rule editor with "test against history". |
+| **Alerts** | Alerts sorted by risk/time/severity, a minimum-risk filter, hide-zero-risk, a **Mute new alerts** switch, and the rule editor with "test against history". |
 | **Settings** | Capture, storage/retention, agent export, notifications/privacy, trusted paths and hashes, sensitive paths, Windows auditing, diagnostics and About. Every setting has a hover explanation. |
 
 ## For AI agents and log review

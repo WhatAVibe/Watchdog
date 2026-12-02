@@ -316,6 +316,7 @@ Refresh is every 5 s while the window is visible. When hidden or minimized, UI/d
 | `file_watch` | true | scan only the configured sensitive paths |
 | `persistence_watch` | true | refresh autostart inventory every 15 min |
 | `notifications` | true | tray balloon on alerts and bait hits |
+| `alerts_muted` | false | stop new anomaly/rule Alert rows and notifications |
 | `auto_export_dir` / `auto_export_minutes` | empty / 0 | gzipped agent bundle destination and interval |
 | `agent_mode` | false | auto-run the investigation when an alert fires |
 | `show_window_on_start` | false | show the UI instead of starting in the tray |
