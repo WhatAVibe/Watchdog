@@ -67,7 +67,7 @@ If Watchdog feels heavy, raise the sample interval to 10-15 seconds, turn off DN
 2. Verify the SHA-256 in the same release against the zip you downloaded:
 
    ```powershell
-   Get-FileHash .\watchdog-0.4.3-win-x64.zip -Algorithm SHA256
+   Get-FileHash .\watchdog-0.4.4-win-x64.zip -Algorithm SHA256
    ```
 
 3. Extract the zip and run `watchdog.exe`.

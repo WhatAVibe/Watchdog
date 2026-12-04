@@ -28,7 +28,7 @@ watchdog.exe
 ```
 
 - The collector and tray are started from `main` before the UI.
-- With `show_window_on_start = false` (the default), the UI is created hidden. The collector, tray, guard and notification poller still run, so a notification can open the window later.
+- With `show_window_on_start = false` (the default), the UI paints one complete frame and then hides to the tray. The collector, tray, guard and notification poller run the whole time, so a notification can open the window later.
 - The guard is started and stopped by the collector. It is not a separate process.
 - A single `Arc<Mutex<Store>>` serialises SQLite access between the collector, the guard and the UI.
 
@@ -39,7 +39,7 @@ watchdog.exe
 3. Register/unregister autostart in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` with `reg.exe`.
 4. Open `watchdog.db` (WAL mode).
 5. Start the collector and the tray.
-6. Create the UI, visible only when `show_window_on_start` is true. Hidden mode still polls status for tray notifications.
+6. Create the UI, paint one frame, then hide to the tray unless `show_window_on_start` is true. Hidden mode still polls status for tray notifications.
 
 ### Shutdown
 

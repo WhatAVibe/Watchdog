@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-12-04 - Black first-launch window fix
+
+- Summary: A fresh launch could show a fully black native window because the native window was visible while the app believed it was hidden and returned before painting. The UI now always paints one complete frame, then hides to the tray when `show_window_on_start` is false. Tray Open/notification actions cancel the first-frame hide.
+- Files touched:
+  - `src/app.rs` - `hide_on_first_frame` flag; request hide only after a full frame; clear it when a tray action opens the window
+  - `src/main.rs` - create the viewport visible for the first frame; the app hides it immediately afterward
+  - `Cargo.toml`, `BUILD.md`, `README.md`, `CHANGELOG.md` - version 0.4.4
+- Verification:
+  - `cargo check` clean; `cargo test` 28/28 pass
+  - `cargo build --release` -> `target\release\watchdog.exe`, 15,860,224 bytes, v0.4.4, SHA-256 `A8952930FFF9FF953518B5F3BC53A1D76A9F720922C678B4031D8B2EFCCC9419`
+  - Fresh hidden-start launch paints the UI before hiding; the native `Watchdog` window is `Visible=False` after the first frame and no black window remains
+  - Tray Open shows the already-painted window
+- Open items:
+  - There may be a brief one-frame flash on login when starting hidden; it is better than a persistent black window.
+
 ## 2026-12-02 - Mute alert spam
 
 - Summary: Added a simple **Mute new alerts** switch to the Alerts tab, Settings and the tray menu. When muted, the collector skips new `Alert` and `Anomaly` rows at the source and the notifier stays silent. Bait hits and response events are still recorded. Existing history is left alone.

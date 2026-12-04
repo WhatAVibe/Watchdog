@@ -132,6 +132,7 @@ pub struct WatchdogApp {
     paths: Paths,
     tray_rx: Receiver<TrayAction>,
     window_visible: bool,
+    hide_on_first_frame: bool,
     tab: Tab,
     range: TimeRange,
     events: Vec<Event>,
@@ -229,7 +230,8 @@ impl WatchdogApp {
             tray_shutdown,
             paths,
             tray_rx,
-            window_visible: initial_visible,
+            window_visible: true,
+            hide_on_first_frame: !initial_visible,
             tab: Tab::Overview,
             range: TimeRange::H1,
             events: Vec::new(),
@@ -401,12 +403,14 @@ impl WatchdogApp {
         match action {
             TrayAction::Open => {
                 crate::logging::log("open requested from tray");
+                self.hide_on_first_frame = false;
                 self.window_visible = true;
                 ctx.send_viewport_cmd(ViewportCommand::Visible(true));
                 ctx.send_viewport_cmd(ViewportCommand::Focus);
             }
             TrayAction::OpenAlerts => {
                 crate::logging::log("alerts requested from tray notification");
+                self.hide_on_first_frame = false;
                 self.window_visible = true;
                 ctx.send_viewport_cmd(ViewportCommand::Visible(true));
                 ctx.send_viewport_cmd(ViewportCommand::Focus);
@@ -422,6 +426,7 @@ impl WatchdogApp {
             }
             TrayAction::OpenBaits => {
                 crate::logging::log("baits requested from tray notification");
+                self.hide_on_first_frame = false;
                 self.window_visible = true;
                 ctx.send_viewport_cmd(ViewportCommand::Visible(true));
                 ctx.send_viewport_cmd(ViewportCommand::Focus);
@@ -1104,6 +1109,14 @@ impl eframe::App for WatchdogApp {
                 );
             }
         });
+        if self.hide_on_first_frame {
+            // The native window can be visible before eframe applies the
+            // viewport visibility flag. Paint one complete frame first, then
+            // hide, so a fresh launch never leaves a black window on screen.
+            self.hide_on_first_frame = false;
+            self.window_visible = false;
+            ui.ctx().send_viewport_cmd(ViewportCommand::Visible(false));
+        }
     }
 }
 

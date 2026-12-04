@@ -84,7 +84,7 @@ fn run() -> anyhow::Result<()> {
         .with_title("Watchdog")
         .with_app_id("watchdog")
         .with_inner_size((1320.0, 820.0))
-        .with_visible(cfg.show_window_on_start)
+        .with_visible(true)
         .with_icon(app_icon().unwrap_or_default());
     let options = eframe::NativeOptions {
         viewport,
